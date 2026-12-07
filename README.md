@@ -1,6 +1,6 @@
 # 🥭 AI Based Mango Classification System
 
-**AI Based Mango Classification System** is an end-to-end computer vision web application that identifies **6 major Indian mango varieties** from uploaded photos or live webcam scans using a **two-stage deep learning pipeline**.
+**AI Based Mango Classification System** is an end-to-end computer vision web application that identifies **6 major Indian mango varieties** from uploaded photos or live webcam scans.
 
 ---
 
@@ -14,14 +14,14 @@
 
 ---
 
-## 🧠 System Architecture (Two-Stage Pipeline)
+## Inference Architecture
 
-1. **Stage 1 — Zero-Shot Region of Interest (ROI) Extraction (`YOLOv8s-Worldv2`):**
-   - Automatically detects and crops the mango from cluttered real-world backgrounds (trees, hands, baskets, or web photos) before classification.
-2. **Stage 2 — Fine-Grained Variety Classification (`YOLOv11m-cls`):**
-   - Custom-trained using **Transfer Learning**, **Domain Adaptation** (combining studio datasets with auto-cropped real-world web images), and **Oversampling with Data Augmentation** (`96.3%` Top-1 validation accuracy).
-3. **Full-Stack Web Interface (`FastAPI` + `React / Vite`):**
-   - Supports both **Drag-and-Drop Image Upload** and **Real-Time Live Camera Scanning**, displaying the Stage 1 bounding box alongside Top-3 confidence probabilities and variety profiles.
+- **Classifier:** `best_v2.onnx`, exported from the trained YOLOv11m classification checkpoint, with six classes and a fixed 224×224 input.
+- **Runtime:** Native ONNX Runtime using its CPU execution provider; the Render backend does not load PyTorch or Ultralytics.
+- **Input processing:** RGB conversion, resize the shortest edge to 224 pixels, center crop to 224×224, then scale pixels to `[0, 1]`.
+- **Request safety:** prediction work is serialized in the single Uvicorn worker; each upload is limited to 10 MB, 20 megapixels, 8192 pixels per side, and a 32:1 aspect ratio. Contending requests wait up to 15 seconds, then receive 503 with `Retry-After`.
+- **API response:** Top-three variety probabilities. Because this checkpoint is an image classifier rather than an object detector, `annotated_image` is `null`.
+- **Frontend:** React/Vite supports image upload and live camera capture and consumes the existing `POST /predict` API.
 
 ---
 
@@ -31,8 +31,12 @@
 ├── Aam-Scan-Frontend/          # React + Vite frontend (Upload & Live Camera Scan UI)
 ├── Backend/
 │   ├── app.py                  # FastAPI server exposing POST /predict
+│   ├── best_v2.onnx            # ONNX model used by the production API
+│   ├── best7.onnx               # ONNX fallback model
 │   ├── best7.pt                # Trained YOLOv11m-cls model weights
 │   ├── best_v2.pt              # Auto-cropped domain-adapted model weights
+│   ├── convert_to_onnx.py      # CPU export and prediction comparison script
+│   ├── requirements-convert.txt # Local conversion dependencies
 │   ├── download_more_mangoes.py# Automated multi-query web image scraper
 │   ├── prepare_v3_data.py      # Dataset merging, auto-cropping & balancing script
 │   ├── retrain_model.py        # Model training & hyperparameter configuration
@@ -53,13 +57,22 @@ Open a terminal in the root project folder:
 # Activate virtual environment (Windows)
 .\.venv\Scripts\Activate.ps1
 
-# Install dependencies (if not already installed)
+# Install production runtime dependencies
 pip install -r requirements.txt
 
 # Launch FastAPI server
-python -m uvicorn Backend.app:app --reload --port 8000
+python -m uvicorn Backend.app:app --reload --host 0.0.0.0 --port 8000
 ```
-The API will be live at `http://127.0.0.1:8000` (interactive docs at `http://127.0.0`).
+The API will be live at `http://127.0.0.1:8000`; health and interactive docs are at `/health` and `/docs`.
+
+### Convert or regenerate the models (optional, local only)
+
+The production backend does not need the conversion packages. If either ONNX model is missing or needs regeneration:
+
+```bash
+pip install -r Backend/requirements-convert.txt
+python Backend/convert_to_onnx.py
+```
 
 ### 2. Start the React Frontend (`Port 5173`)
 Open a **second terminal** and run:
@@ -74,3 +87,19 @@ Open **`http://127.0.0.1:5173`** in your browser to upload or scan a mango!
 
 ## 📊 Evaluation & Results (`Paper_Results/`)
 All training curves (`training_line_graph.png`, `accuracy_line_graph.png`, `loss_line_graph.png`), the multi-class **`confusion_matrix.png`**, and detailed per-class metrics (`metrics_summary.csv`) are included in the **`Paper_Results/`** directory for academic and research reference.
+
+## Free Deployment
+
+### Render backend
+
+Create a free Web Service from this repository with the repository root as its root directory:
+
+- **Build command:** `pip install -r requirements.txt`
+- **Start command:** `uvicorn Backend.app:app --host 0.0.0.0 --port $PORT`
+- Ensure `Backend/best_v2.onnx` and `Backend/best7.onnx` are included in the deployed repository. The original `.pt` files are not used by the runtime.
+
+After deployment, check `https://<your-render-service>.onrender.com/health` and `/docs`.
+
+### Vercel frontend
+
+In the Vercel project settings, set the build environment variable `VITE_API_URL` to the backend origin, for example `https://<your-render-service>.onrender.com` (without a trailing path), then redeploy the frontend. The backend allows cross-origin requests for the existing frontend.

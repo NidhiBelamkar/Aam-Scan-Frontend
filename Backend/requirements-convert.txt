@@ -1,0 +1,4 @@
+ultralytics==8.4.229
+onnx==1.23.2
+onnxslim==0.1.99
+onnxruntime==1.32.0

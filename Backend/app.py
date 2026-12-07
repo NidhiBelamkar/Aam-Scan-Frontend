@@ -1,22 +1,84 @@
-import base64
 import io
+import json
 import os
+from contextlib import asynccontextmanager
+from threading import Lock
 from typing import Any
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import numpy as np
+import onnxruntime as ort
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
-from ultralytics import YOLO
 
 
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
-BEST_V2_PATH = os.path.join(BACKEND_DIR, "best_v2.pt")
-FALLBACK_MODEL_PATH = os.path.join(BACKEND_DIR, "best7.pt")
-MODEL_PATH = BEST_V2_PATH if os.path.isfile(BEST_V2_PATH) else FALLBACK_MODEL_PATH
+PRIMARY_MODEL_PATH = os.path.join(BACKEND_DIR, "best_v2.onnx")
+FALLBACK_MODEL_PATH = os.path.join(BACKEND_DIR, "best7.onnx")
+MODEL_PATH = (
+    PRIMARY_MODEL_PATH
+    if os.path.isfile(PRIMARY_MODEL_PATH)
+    else FALLBACK_MODEL_PATH
+)
+IMAGE_SIZE = 224
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+MAX_IMAGE_ASPECT_RATIO = 32
+PREDICTION_LOCK_WAIT_SECONDS = 15
+PREDICTION_LOCK = Lock()
 
-model = YOLO(MODEL_PATH)
 
-app = FastAPI(title="Mango Classification")
+def _create_inference_session() -> tuple[ort.InferenceSession, dict[int, str]]:
+    if not os.path.isfile(MODEL_PATH):
+        raise FileNotFoundError(f"Required ONNX model not found: {MODEL_PATH}")
+
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    options.inter_op_num_threads = 1
+    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    options.enable_mem_pattern = False
+    options.enable_cpu_mem_arena = False
+
+    session = ort.InferenceSession(
+        MODEL_PATH,
+        sess_options=options,
+        providers=["CPUExecutionProvider"],
+    )
+    if session.get_providers() != ["CPUExecutionProvider"]:
+        raise RuntimeError(f"Unexpected ONNX Runtime providers: {session.get_providers()}")
+
+    metadata = session.get_modelmeta().custom_metadata_map
+    if metadata.get("task") != "classify":
+        raise RuntimeError("The ONNX model metadata does not identify a classifier.")
+    if json.loads(metadata.get("imgsz", "null")) != [IMAGE_SIZE, IMAGE_SIZE]:
+        raise RuntimeError("The ONNX model input size is not 224x224.")
+    raw_names = json.loads(metadata.get("names", "null"))
+    if not isinstance(raw_names, dict):
+        raise RuntimeError("The ONNX model does not contain class-name metadata.")
+    class_names = {int(index): str(name) for index, name in raw_names.items()}
+
+    inputs = session.get_inputs()
+    outputs = session.get_outputs()
+    if len(inputs) != 1 or inputs[0].shape != [1, 3, IMAGE_SIZE, IMAGE_SIZE]:
+        raise RuntimeError("The ONNX model must have one fixed [1, 3, 224, 224] input.")
+    if len(outputs) != 1 or outputs[0].shape != [1, len(class_names)]:
+        raise RuntimeError("The ONNX output shape does not match the model's class metadata.")
+    if sorted(class_names) != list(range(len(class_names))):
+        raise RuntimeError("The ONNX model class indices must be contiguous from zero.")
+
+    return session, class_names
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.inference_session, app.state.class_names = _create_inference_session()
+    yield
+    app.state.inference_session = None
+    app.state.class_names = None
+
+
+app = FastAPI(title="AI Based Mango Classification System", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -25,64 +87,118 @@ app.add_middleware(
 )
 
 
-def _class_name(names: Any, class_id: int) -> str:
-    if isinstance(names, dict):
-        return str(names.get(class_id, names.get(str(class_id), class_id)))
-    return str(names[class_id])
+def _preprocess_image(image: Image.Image) -> np.ndarray:
+    width, height = image.size
+    if width < height:
+        resized_size = (IMAGE_SIZE, int(IMAGE_SIZE * height / width))
+    else:
+        resized_size = (int(IMAGE_SIZE * width / height), IMAGE_SIZE)
+
+    resized = image.resize(resized_size, Image.Resampling.BILINEAR)
+    try:
+        left = int(round((resized.width - IMAGE_SIZE) / 2.0))
+        top = int(round((resized.height - IMAGE_SIZE) / 2.0))
+        cropped = resized.crop((left, top, left + IMAGE_SIZE, top + IMAGE_SIZE))
+        try:
+            pixels = np.asarray(cropped, dtype=np.float32) / 255.0
+            return np.ascontiguousarray(pixels.transpose(2, 0, 1)[None, ...])
+        finally:
+            cropped.close()
+    finally:
+        resized.close()
 
 
-def _annotated_image_data(result: Any) -> str:
-    image = result.plot()
-    output = io.BytesIO()
-    Image.fromarray(image[:, :, ::-1]).save(output, format="JPEG")
-    encoded = base64.b64encode(output.getvalue()).decode("ascii")
-    return f"data:image/jpeg;base64,{encoded}"
+def _load_upload(file: UploadFile) -> Image.Image:
+    contents = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded image exceeds the 10 MB limit.")
+    if not contents:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    try:
+        with Image.open(io.BytesIO(contents)) as source:
+            width, height = source.size
+            if width <= 0 or height <= 0:
+                raise HTTPException(status_code=400, detail="Uploaded image has invalid dimensions.")
+            if width * height > MAX_IMAGE_PIXELS:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Uploaded image exceeds the 20-megapixel limit.",
+                )
+            if max(width, height) / min(width, height) > MAX_IMAGE_ASPECT_RATIO:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Uploaded image aspect ratio exceeds the supported limit.",
+                )
+            if max(width, height) > 8192:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Uploaded image dimensions exceed the supported limit.",
+                )
+            return source.convert("RGB")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid image.") from exc
+
+
+@app.get("/health")
+def health(request: Request) -> dict[str, Any]:
+    loaded = getattr(request.app.state, "inference_session", None) is not None
+    if not loaded:
+        raise HTTPException(status_code=503, detail="ONNX model is not ready.")
+    return {"status": "ok", "model_loaded": True}
 
 
 @app.post("/predict")
-def predict(file: UploadFile = File(...)) -> dict[str, Any]:
+def predict(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
+    if not PREDICTION_LOCK.acquire(timeout=PREDICTION_LOCK_WAIT_SECONDS):
+        raise HTTPException(
+            status_code=503,
+            detail="Prediction capacity is busy. Please retry shortly.",
+            headers={"Retry-After": "2"},
+        )
+
     try:
-        image = Image.open(file.file).convert("RGB")
-    except (UnidentifiedImageError, OSError) as exc:
-        raise HTTPException(status_code=400, detail="Uploaded file is not a valid image.") from exc
+        image = _load_upload(file)
+        try:
+            input_tensor = _preprocess_image(image)
+        finally:
+            image.close()
 
-    results = model.predict(source=image, verbose=False)
-    if not results:
-        return {"detected": False, "predictions": [], "annotated_image": None}
+        session: ort.InferenceSession = request.app.state.inference_session
+        class_names: dict[int, str] = request.app.state.class_names
+        output = session.run(None, {session.get_inputs()[0].name: input_tensor})[0]
+        probabilities = np.asarray(output, dtype=np.float32).reshape(-1)
+        if (
+            probabilities.size != len(class_names)
+            or not np.isfinite(probabilities).all()
+            or np.any(probabilities < 0)
+            or np.any(probabilities > 1)
+            or not np.isclose(float(probabilities.sum()), 1.0, atol=1e-4)
+        ):
+            raise RuntimeError("ONNX classifier returned invalid probability scores.")
 
-    result = results[0]
-    if result.probs is not None:
-        probabilities = result.probs.data.detach().cpu().tolist()
-        ranked = sorted(enumerate(probabilities), key=lambda item: item[1], reverse=True)[:3]
+        ranked = sorted(
+            range(len(probabilities)),
+            key=lambda class_id: float(probabilities[class_id]),
+            reverse=True,
+        )[:3]
         predictions = [
-            {"variety": _class_name(result.names, class_id), "confidence": float(confidence)}
-            for class_id, confidence in ranked
+            {
+                "variety": class_names[class_id],
+                "confidence": float(probabilities[class_id]),
+            }
+            for class_id in ranked
         ]
         return {
             "detected": bool(predictions),
             "predictions": predictions,
             "annotated_image": None,
         }
+    finally:
+        PREDICTION_LOCK.release()
 
-    predictions_by_class: dict[int, float] = {}
-    if result.boxes is not None and len(result.boxes) > 0:
-        class_ids = result.boxes.cls.detach().cpu().tolist()
-        confidences = result.boxes.conf.detach().cpu().tolist()
-        for class_id, confidence in zip(class_ids, confidences):
-            class_index = int(class_id)
-            predictions_by_class[class_index] = max(
-                predictions_by_class.get(class_index, 0.0), float(confidence)
-            )
 
-    ranked_predictions = sorted(
-        predictions_by_class.items(), key=lambda item: item[1], reverse=True
-    )[:3]
-    predictions = [
-        {"variety": _class_name(result.names, class_id), "confidence": confidence}
-        for class_id, confidence in ranked_predictions
-    ]
-    return {
-        "detected": bool(predictions),
-        "predictions": predictions,
-        "annotated_image": _annotated_image_data(result),
-    }
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
