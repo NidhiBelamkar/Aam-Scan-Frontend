@@ -9,7 +9,7 @@ import malgoa from './assets/malgoa.jpg'
 import malika from './assets/malika.jpg'
 import totapuri from './assets/totapuri.jpg'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 
 function App() {
   const [image, setImage] = useState(null)
@@ -137,7 +137,7 @@ function App() {
       const formData = new FormData()
       formData.append('file', selectedFile)
 
-      const response = await fetch(`${API_BASE_URL}/predict`, {
+      const response = await fetch(`${API_URL}/predict`, {
         method: 'POST',
         body: formData,
       })
