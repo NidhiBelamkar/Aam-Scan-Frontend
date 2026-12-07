@@ -1,0 +1,196 @@
+MANGOSENSE AI - INDIAN MANGO VARIETY CLASSIFICATION SYSTEM
+Comprehensive Project Description
+Generated: 2026-12-05
+
+1. PROJECT OVERVIEW AND ARCHITECTURE
+
+Project title:
+MangoSense AI - Indian Mango Variety Classification System
+
+Problem statement:
+The system classifies a photograph of a mango into one of six Indian mango
+varieties: Alphanso, bangenpally, kesar, malgoa, malika, or totapuri. It is
+intended as a local demonstration application for image-based variety
+identification. The model returns ranked class probabilities; these scores
+express model confidence and are not, by themselves, calibrated probabilities.
+
+End-to-end architecture:
+1. Dataset pipeline: class-organized images are stored in Datasets/train,
+   Datasets/test, Datasets/web_mangoes_v2, and Datasets/web_mangoes_v3.
+   The v3 preparation script validates local images, converts accepted images
+   to RGB JPEG, detects duplicates, and imports a capped 80/20 split into the
+   train and test class folders.
+2. Deep-learning model: Backend/best_v2.pt is a six-class Ultralytics YOLO11
+   classification checkpoint. It takes an image and produces class scores.
+3. API: Backend/app.py loads best_v2.pt when present and falls back to
+   best7.pt otherwise. GET / serves Static/Index.html. POST /predict accepts a
+   multipart upload in the field named "file" and returns a detected flag,
+   ranked predictions (variety and confidence), and an annotated_image field.
+   For this classification model, annotated_image is null.
+4. Frontend: Static/Index.html is a single-page React interface using React
+   18.3.1, Babel Standalone 7.24.7, and Tailwind CSS 3.4.17 from CDNs. It
+   supports JPG, PNG, and WEBP uploads, drag-and-drop, and live-camera capture.
+   It posts to the same-origin /predict endpoint and displays the top three
+   predictions and variety information.
+
+Hardware and software inspected:
+- GPU: NVIDIA GeForce RTX 3050 Laptop GPU; 4095 MiB reported (approximately
+  4.00 GiB).
+- CUDA: available; PyTorch CUDA build/runtime reports 12.4.
+- Python: 3.12.10.
+- PyTorch: 2.6.0+cu124; torchvision: 0.21.0+cu124.
+- Ultralytics: 8.4.118.
+- FastAPI: 0.165.1; Uvicorn: 0.54.0.
+- Pillow: 13.0.0; scikit-learn: 1.9.1; matplotlib: 3.11.2;
+  seaborn: 0.13.2.
+
+2. EXACT DATASET BREAKDOWN
+
+The following inventory counts supported raster-image files by class folder.
+Pillow verification found the counted image files decodable. Folder aliases
+such as "Alphonso" and "Banganapalli" in the web archives are mapped to the
+corresponding project class names.
+
+Class         Train  Test  v3 imported  Train+Test  web_v2  web_v3 files  All roots
+Alphanso        580   139          150         719      97           366      1182
+bangenpally     458   102          150         560      86           310       956
+kesar           530   118          150         648      35           382      1065
+malgoa          535   105          150         640      76           494      1210
+malika          529   126          150         655      81           382      1118
+totapuri        398    90          150         488      91           448      1027
+GRAND TOTAL    3030   680          900        3710     466          2382      6558
+
+"v3 imported" counts v3_-prefixed images now present in train and test; these
+images are already included in the Train+Test total and must not be added to
+that total a second time. Each class contributes 120 v3 images to train and 30
+to test.
+
+The web_v3 column is a physical file inventory, not a count of distinct image
+content. The preparation script retained the valid local source images and
+also wrote normalized RGB JPEG copies. Its clean unique candidate counts were:
+Alphanso 183, bangenpally 155, kesar 191, malgoa 247, malika 191, totapuri
+224; 1,191 clean unique candidates in total. The requested cap selected 150
+per class (900 total) for the train/test import. Accordingly, the web_v3
+physical counts include both source and normalized copies. The all-roots sum
+of 6,558 is likewise a physical-file total and is not a deduplicated unique
+image total.
+
+Training and validation composition:
+- Current training folder: 3,030 images.
+- Current test folder: 680 images.
+- Fine-tuning used a deterministic 10% validation holdout from Datasets/train;
+  Datasets/test was not used for training or validation model selection.
+- Datasets/test is held out from the current fine-tuning split. The inspected
+  files do not establish whether the original best7.pt training process ever
+  included any of these test images, so strict independence from all earlier
+  training cannot be confirmed.
+- Validation counts: Alphanso 58, bangenpally 46, kesar 53, malgoa 54,
+  malika 53, totapuri 40; 304 validation images total.
+- The saved training run's results.csv contains eight epochs. The run was
+  configured for a maximum of 25 epochs and patience 7; the best top-1 score
+  occurred at epoch 1, followed by seven epochs without improvement.
+
+3. ALGORITHMS AND METHODOLOGY
+
+Checkpoint architecture:
+- Task: image classification.
+- Exact checkpoint configuration: YOLO11m-cls (yaml_file yolo11m-cls.yaml,
+  medium scale "m"), with six output classes.
+- Model contains 11 top-level modules and 10,360,902 parameters.
+- Backbone modules in order: Conv, Conv, C3k2, Conv, C3k2, Conv, C3k2, Conv,
+  C3k2, C2PSA. The classification head is Classify.
+- Training and paper evaluation used 224 x 224 images.
+
+Fine-tuning configuration from Backend/retrain_model.py and the saved run
+arguments:
+- Starting checkpoint: Backend/best7.pt; selected best checkpoint:
+  Backend/best_v2.pt.
+- Device 0, batch size 16, workers 2, AMP mixed precision enabled.
+- Maximum 25 epochs, early-stopping patience 7, random seed 2026.
+- Ultralytics optimizer setting: auto. The saved arguments record lr0=0.01,
+  lrf=0.01, momentum=0.937, weight_decay=0.0005, and warmup_epochs=3.0.
+  The optimizer type and effective learning-rate schedule are selected by
+  Ultralytics' auto mode; lr0 is the configured base value.
+- Augmentation settings include HSV h=0.02, s=0.5, v=0.35, rotation=15
+  degrees, scale=0.3, horizontal flip=0.5, vertical flip=0.0, and random
+  erasing=0.1. The saved run arguments also show auto_augment=randaugment.
+
+Data validation and duplicate handling:
+Backend/prepare_v3_data.py opens local images with Pillow, rejects unreadable
+or corrupted files and images below 100 x 100 pixels, converts accepted images
+to RGB JPEG at quality 95, and uses MD5 for exact-file hashing plus
+ImageHash pHash with a Hamming-distance threshold of 4 for perceptual duplicate
+checks. It indexes train, test, and web_mangoes_v2 before processing v3
+images, and also excludes duplicates among the v3 candidates. It selects at
+most 150 clean unique images per variety and assigns an 80/20 train/test split.
+
+API inference:
+The FastAPI process loads best_v2.pt preferentially and only falls back to
+best7.pt if best_v2.pt is absent. POST /predict reads the multipart "file",
+converts the uploaded image to RGB with Pillow, runs YOLO prediction, ranks the
+classification probabilities, and returns up to three variety/confidence
+pairs. The response fields are detected, predictions, and annotated_image.
+
+4. VALIDATION AND TEST-SET RESULTS
+
+Validation top-1 accuracy:
+Overall: 87.17% (265 correct of 304).
+
+Variety        Correct  Validation images  Accuracy
+Alphanso          52           58           89.66%
+bangenpally       40           46           86.96%
+kesar             44           53           83.02%
+malgoa            47           54           87.04%
+malika            49           53           92.45%
+totapuri          33           40           82.50%
+
+Test-set evaluation from Paper_Results/metrics_summary.txt and
+metrics_summary.csv:
+Overall accuracy: 78.82% (536 correct of 680 test images).
+Macro precision: 0.8057; macro recall: 0.7826; macro F1-score: 0.7890.
+Weighted precision: 0.7991; weighted recall: 0.7882; weighted F1-score: 0.7889.
+
+Variety        Images  Correct  Accuracy  Precision  Recall   F1-score
+Alphanso         139     111    79.86%     0.7762   0.7986    0.7872
+bangenpally      102      80    78.43%     0.7547   0.7843    0.7692
+kesar            118      94    79.66%     0.8468   0.7966    0.8210
+malgoa           105      76    72.38%     0.8352   0.7238    0.7755
+malika            126     111    88.10%     0.6937   0.8810    0.7762
+totapuri           90      64    71.11%     0.9275   0.7111    0.8050
+
+Per-variety accuracy is the fraction of that variety's test images predicted
+correctly. Precision, recall, and F1 are one-vs-rest class metrics. Macro
+scores give each class equal weight; weighted scores weight each class by its
+test support.
+
+Prediction confidence and speed:
+- Mean top-1 confidence over the 680 test images: 0.822627 (82.26%).
+- Median top-1 confidence: 0.999472 (99.95%). Confidence is the model's
+  largest class probability and should not be interpreted as a calibration
+  guarantee.
+- Single-image GPU prediction latency: mean 11.208 ms/image, median
+  10.411 ms/image, 95th percentile 16.279 ms/image; approximately 89.22
+  images/second. Measurement used the RTX 3050, 224 x 224 input, batch size 1,
+  ten warm-up predictions, and CUDA synchronization. The measured wall time
+  includes file reading, preprocessing, model prediction, and postprocessing;
+  it excludes HTTP/network overhead.
+- Batched prediction at batch size 16 measured approximately 5.689 ms/image
+  (175.77 images/second) under the same GPU and input-size conditions. Batch
+  throughput differs from single-image latency.
+
+5. GENERATED PAPER MATERIALS
+
+Paper_Results/ contains:
+- metrics_summary.csv - overall and per-variety test metrics.
+- metrics_summary.txt - readable test metrics report.
+- confusion_matrix.png - annotated confusion matrix with counts and
+  actual-class row percentages.
+- accuracy_line_graph.png - training-run top-1 accuracy by epoch.
+- loss_line_graph.png - training and validation loss by epoch.
+- training_line_graph.png - combined side-by-side training curves.
+- project_full_description.txt - this project description.
+
+All generated plots were saved at 300 DPI. The training curves use the latest
+run at Backend/runs/mango_retrain_v2_20261205_160834/results.csv.
+
+END OF PROJECT DESCRIPTION

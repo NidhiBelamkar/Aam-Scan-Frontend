@@ -1,0 +1,21 @@
+Mango Variety Classification — Test Set Evaluation
+Checkpoint: C:\Users\Asus\Documents\My_Final_Project\Backend\best_v2.pt
+Test set: C:\Users\Asus\Documents\My_Final_Project\Datasets\test
+Training curves source: C:\Users\Asus\Documents\My_Final_Project\Backend\runs\mango_retrain_v2_20261205_160834\results.csv
+Generated: 2026-12-05T16:34:44+05:30
+Test images: 680
+Overall accuracy: 78.82% (536/680)
+Macro precision / recall / F1: 0.8057 / 0.7826 / 0.7890
+The Overall row reports macro-averaged precision, recall, and F1.
+
++--------------+-------------------+---------------------+--------------+-----------+--------+----------+
+| Variety Name | Total Test Images | Correct Predictions | Accuracy (%) | Precision | Recall | F1-Score |
++--------------+-------------------+---------------------+--------------+-----------+--------+----------+
+| Alphanso     | 139               | 111                 | 79.86        | 0.7762    | 0.7986 | 0.7872   |
+| bangenpally  | 102               | 80                  | 78.43        | 0.7547    | 0.7843 | 0.7692   |
+| kesar        | 118               | 94                  | 79.66        | 0.8468    | 0.7966 | 0.8210   |
+| malgoa       | 105               | 76                  | 72.38        | 0.8352    | 0.7238 | 0.7755   |
+| malika       | 126               | 111                 | 88.10        | 0.6937    | 0.8810 | 0.7762   |
+| totapuri     | 90                | 64                  | 71.11        | 0.9275    | 0.7111 | 0.8050   |
+| Overall      | 680               | 536                 | 78.82        | 0.8057    | 0.7826 | 0.7890   |
++--------------+-------------------+---------------------+--------------+-----------+--------+----------+
