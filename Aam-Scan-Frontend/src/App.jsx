@@ -219,7 +219,7 @@ function App() {
         <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
 
           <a href="#home" className="text-2xl font-extrabold text-green-800">
-            🥭 AamScan
+            🥭 AI Based Mango Classification System
           </a>
 
           <div className="flex flex-wrap gap-5 text-sm font-semibold text-gray-600">
@@ -244,13 +244,13 @@ function App() {
             <div>
 
               <span className="inline-block bg-green-200 text-green-800 px-5 py-2 rounded-full text-sm font-semibold">
-                AI-Based Mango Classification System
+                AI Based Mango Classification System
               </span>
 
               <h1 className="text-4xl md:text-6xl font-extrabold text-green-900 mt-7 leading-tight">
-                Discover Your
+                AI Based Mango
                 <span className="block text-yellow-600">
-                  Mango Variety
+                  Classification System
                 </span>
               </h1>
 
@@ -549,10 +549,7 @@ function App() {
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-3">
 
           <p className="text-green-800 font-bold text-lg">
-            🥭 AamScan
-            <span className="text-gray-500 text-sm font-normal">
-              {' '}| AI-Based Mango Classification System
-            </span>
+            🥭 AI Based Mango Classification System
           </p>
 
           <p className="text-gray-400 text-sm">
