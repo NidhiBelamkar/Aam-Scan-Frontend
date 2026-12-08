@@ -14,6 +14,38 @@ const API_URL =
   'https://ai-based-mango-classification-system.onrender.com'
 const NO_MANGO_MESSAGE =
   'No mango detected. Please upload a valid mango fruit image.'
+const VARIETY_DISPLAY_NAMES = {
+  alphanso: { primaryName: 'Alphonso', alternativeNames: ['Hapus', 'Hafoos'] },
+  malgoa: { primaryName: 'Mulgoa', alternativeNames: ['Malgoa', 'Malgova'] },
+  totapuri: { primaryName: 'Totapuri', alternativeNames: ['Bangalora'] },
+  malika: { primaryName: 'Mallika', alternativeNames: [] },
+  bangenpally: {
+    primaryName: 'Banganapalle',
+    alternativeNames: ['Banganapalli', 'Banginapalli', 'Banaganapalli'],
+  },
+  kesar: { primaryName: 'Kesar', alternativeNames: [] },
+}
+
+function getVarietyDisplay(modelLabel) {
+  const normalizedLabel =
+    typeof modelLabel === 'string' ? modelLabel.trim().toLowerCase() : ''
+  const knownVariety = Object.prototype.hasOwnProperty.call(
+    VARIETY_DISPLAY_NAMES,
+    normalizedLabel,
+  )
+    ? VARIETY_DISPLAY_NAMES[normalizedLabel]
+    : null
+
+  if (knownVariety) return knownVariety
+
+  return {
+    primaryName:
+      typeof modelLabel === 'string' && normalizedLabel
+        ? modelLabel.trim()
+        : 'Unknown variety',
+    alternativeNames: [],
+  }
+}
 
 function App() {
   const [image, setImage] = useState(null)
@@ -96,7 +128,7 @@ function App() {
   // Mango variety information
   const varieties = [
     {
-      name: 'Alphanso',
+      modelLabel: 'Alphanso',
       image: alphanso,
       region: 'Maharashtra',
       description:
@@ -104,7 +136,7 @@ function App() {
       feature: 'Popular export variety',
     },
     {
-      name: 'Banganpally',
+      modelLabel: 'bangenpally',
       image: banganpally,
       region: 'Andhra Pradesh',
       description:
@@ -112,7 +144,7 @@ function App() {
       feature: 'Large and juicy fruit',
     },
     {
-      name: 'Kesar',
+      modelLabel: 'kesar',
       image: kesar,
       region: 'Gujarat',
       description:
@@ -120,7 +152,7 @@ function App() {
       feature: 'Excellent for pulp and juice',
     },
     {
-      name: 'Malgoa',
+      modelLabel: 'malgoa',
       image: malgoa,
       region: 'South India',
       description:
@@ -128,7 +160,7 @@ function App() {
       feature: 'Late-season variety',
     },
     {
-      name: 'Malika',
+      modelLabel: 'malika',
       image: malika,
       region: 'Developed in India',
       description:
@@ -136,7 +168,7 @@ function App() {
       feature: 'Sweet hybrid variety',
     },
     {
-      name: 'Totapuri',
+      modelLabel: 'totapuri',
       image: totapuri,
       region: 'South India',
       description:
@@ -154,9 +186,10 @@ function App() {
 
           <a
             href="#home"
+            aria-label="TrueMango home"
             className="text-base leading-tight font-extrabold text-green-800 sm:text-lg md:text-xl lg:text-2xl"
           >
-            🥭 AI Based Mango Classification System
+            🥭 TrueMango
           </a>
 
           <div className="flex flex-wrap gap-5 text-sm font-semibold text-gray-600">
@@ -181,7 +214,7 @@ function App() {
             <div>
 
               <span className="inline-block bg-green-200 text-green-800 px-5 py-2 rounded-full text-sm font-semibold">
-                AI Based Mango Classification System
+                TrueMango
               </span>
 
               <h1 className="text-4xl md:text-6xl font-extrabold text-green-900 mt-7 leading-tight">
@@ -192,9 +225,8 @@ function App() {
               </h1>
 
               <p className="text-gray-600 text-lg mt-6 leading-relaxed max-w-xl">
-                The AI Based Mango Classification System identifies mango
-                varieties from images and helps you explore their unique
-                characteristics.
+                TrueMango helps you identify mango varieties from images and
+                explore their unique characteristics.
               </p>
 
               <a
@@ -225,7 +257,7 @@ function App() {
           <div className="bg-white rounded-3xl border border-green-100 shadow-sm p-7 md:p-10 text-center">
 
             <span className="text-green-700 font-semibold text-xs sm:text-sm">
-              AI Based Mango Classification System
+              Try TrueMango
             </span>
 
             <h2 className="text-3xl font-bold text-green-900 mt-2">
@@ -297,19 +329,30 @@ function App() {
                   </p>
                 ) : (
                   <ol className="mt-4 space-y-3">
-                    {classification.predictions.map((prediction, index) => (
-                      <li
-                        key={`${prediction.variety}-${index}`}
-                        className="flex justify-between gap-4 rounded-xl bg-white px-4 py-3"
-                      >
-                        <span className="font-semibold text-green-900">
-                          {index + 1}. {prediction.variety}
-                        </span>
-                        <span className="text-gray-700">
-                          {(prediction.confidence * 100).toFixed(1)}%
-                        </span>
-                      </li>
-                    ))}
+                    {classification.predictions.map((prediction, index) => {
+                      const variety = getVarietyDisplay(prediction?.variety)
+
+                      return (
+                        <li
+                          key={`${variety.primaryName}-${index}`}
+                          className="flex items-start justify-between gap-4 rounded-xl bg-white px-4 py-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-green-900">
+                              {index + 1}. {variety.primaryName}
+                            </span>
+                            {variety.alternativeNames.length > 0 && (
+                              <p className="mt-1 break-words text-xs leading-relaxed text-gray-500 sm:text-sm">
+                                Also known as: {variety.alternativeNames.join(', ')}
+                              </p>
+                            )}
+                          </div>
+                          <span className="shrink-0 whitespace-nowrap text-gray-700">
+                            {(prediction.confidence * 100).toFixed(1)}%
+                          </span>
+                        </li>
+                      )
+                    })}
                   </ol>
                 )}
                 {classification.annotated_image && (
@@ -349,47 +392,55 @@ function App() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
 
-              {varieties.map((variety) => (
+              {varieties.map((variety) => {
+                const display = getVarietyDisplay(variety.modelLabel)
 
-                <div
-                  key={variety.name}
-                  className="bg-white border border-green-100 rounded-2xl p-5 shadow-sm hover:shadow-xl hover:-translate-y-1 transition duration-300"
-                >
+                return (
+                  <div
+                    key={variety.modelLabel}
+                    className="bg-white border border-green-100 rounded-2xl p-5 shadow-sm hover:shadow-xl hover:-translate-y-1 transition duration-300"
+                  >
 
-                  {/* Mango Image */}
-                  <div className="w-full h-44 bg-green-50 rounded-xl flex items-center justify-center overflow-hidden">
+                    {/* Mango Image */}
+                    <div className="w-full h-44 bg-green-50 rounded-xl flex items-center justify-center overflow-hidden">
 
-                    <img
-                      src={variety.image}
-                      alt={variety.name}
-                      className="max-h-full max-w-full object-contain rounded-xl"
-                    />
+                      <img
+                        src={variety.image}
+                        alt={display.primaryName}
+                        className="max-h-full max-w-full object-contain rounded-xl"
+                      />
+
+                    </div>
+
+                    {/* Mango Name */}
+                    <h3 className="text-xl font-bold text-green-900 mt-5">
+                      {display.primaryName}
+                    </h3>
+
+                    {display.alternativeNames.length > 0 && (
+                      <p className="text-gray-500 text-xs leading-relaxed mt-2 break-words">
+                        Also known as: {display.alternativeNames.join(', ')}
+                      </p>
+                    )}
+
+                    {/* Region */}
+                    <p className="text-green-700 text-sm font-semibold mt-2">
+                      📍 {variety.region}
+                    </p>
+
+                    {/* Description */}
+                    <p className="text-gray-600 text-sm leading-relaxed mt-3 min-h-16">
+                      {variety.description}
+                    </p>
+
+                    {/* Special Feature */}
+                    <div className="mt-4 inline-block bg-yellow-50 text-yellow-800 text-xs font-semibold px-3 py-2 rounded-full">
+                      {variety.feature}
+                    </div>
 
                   </div>
-
-                  {/* Mango Name */}
-                  <h3 className="text-xl font-bold text-green-900 mt-5">
-                    {variety.name}
-                  </h3>
-
-                  {/* Region */}
-                  <p className="text-green-700 text-sm font-semibold mt-2">
-                    📍 {variety.region}
-                  </p>
-
-                  {/* Description */}
-                  <p className="text-gray-600 text-sm leading-relaxed mt-3 min-h-16">
-                    {variety.description}
-                  </p>
-
-                  {/* Special Feature */}
-                  <div className="mt-4 inline-block bg-yellow-50 text-yellow-800 text-xs font-semibold px-3 py-2 rounded-full">
-                    {variety.feature}
-                  </div>
-
-                </div>
-
-              ))}
+                )
+              })}
 
             </div>
 
@@ -411,13 +462,13 @@ function App() {
                 </span>
 
                 <h2 className="text-2xl md:text-4xl font-bold text-green-900 mt-3">
-                  About the AI Based Mango Classification System
+                  About AI Based Mango Classification System
                 </h2>
 
                 <p className="text-gray-700 leading-relaxed mt-5">
-                  The AI Based Mango Classification System identifies mango
-                  varieties using digital images, making mango identification
-                  simple and accessible through image classification technology.
+                  TrueMango identifies mango varieties using digital images,
+                  making mango identification simple and accessible through
+                  image classification technology.
                 </p>
 
               </div>
@@ -444,7 +495,7 @@ function App() {
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-3">
 
           <p className="text-green-800 font-bold text-base leading-tight sm:text-lg">
-            🥭 AI Based Mango Classification System
+            🥭 TrueMango
           </p>
 
           <p className="text-gray-400 text-sm">
