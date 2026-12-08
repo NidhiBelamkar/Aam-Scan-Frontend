@@ -143,6 +143,24 @@ def test_invalid_and_oversized_uploads_are_rejected(client):
     assert oversized.status_code == 413
 
 
+def test_large_valid_upload_is_reduced_before_rgb_conversion():
+    buffer = io.BytesIO()
+    Image.new("RGB", (5000, 4000), color=(100, 180, 60)).save(
+        buffer,
+        format="JPEG",
+        quality=85,
+    )
+    upload = app_module.UploadFile(
+        filename="large.jpg",
+        file=io.BytesIO(buffer.getvalue()),
+    )
+
+    image = app_module._load_upload(upload)
+
+    assert max(image.size) <= app_module.MAX_IMAGE_WORKING_SIDE
+    image.close()
+
+
 def test_busy_prediction_capacity_returns_retryable_status(client, monkeypatch):
     monkeypatch.setattr(app_module, "PREDICTION_LOCK_WAIT_SECONDS", 0)
     app_module.PREDICTION_LOCK.acquire()

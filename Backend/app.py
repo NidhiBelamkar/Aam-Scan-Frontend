@@ -29,6 +29,7 @@ IMAGE_SIZE = 224
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_IMAGE_ASPECT_RATIO = 32
+MAX_IMAGE_WORKING_SIDE = 1024
 PREDICTION_LOCK_WAIT_SECONDS = 15
 PREDICTION_LOCK = Lock()
 
@@ -249,6 +250,11 @@ def _load_upload(file: UploadFile) -> Image.Image:
                 raise HTTPException(
                     status_code=413,
                     detail="Uploaded image dimensions exceed the supported limit.",
+                )
+            if min(width, height) > IMAGE_SIZE * 2:
+                source.thumbnail(
+                    (MAX_IMAGE_WORKING_SIDE, MAX_IMAGE_WORKING_SIDE),
+                    Image.Resampling.BILINEAR,
                 )
             return source.convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
