@@ -1,0 +1,30 @@
+{
+  "health": {
+    "status": "ok",
+    "model_loaded": true,
+    "models": {
+      "mango_presence": true,
+      "variety_classifier": true
+    }
+  },
+  "requests": 3,
+  "concurrency": 3,
+  "upload_bytes_each": 10485760,
+  "upload_limit_bytes": 10485760,
+  "image_dimensions": [
+    5000,
+    4000
+  ],
+  "decoded_pixels": 20000000,
+  "image_pixel_limit": 20000000,
+  "http_statuses": [
+    200,
+    200,
+    200
+  ],
+  "elapsed_seconds": 0.558703999966383,
+  "requests_per_second": 5.3695695756259285,
+  "process_rss_after_models_mb": 148.76171875,
+  "process_peak_rss_mb": 329.80859375,
+  "measured_on": "local Windows host; not a Render container measurement"
+}

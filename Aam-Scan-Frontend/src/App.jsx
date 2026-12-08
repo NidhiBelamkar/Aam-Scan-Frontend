@@ -1,5 +1,5 @@
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 
 // Mango images
 import alphanso from './assets/alphanso.jpg'
@@ -9,19 +9,18 @@ import malgoa from './assets/malgoa.jpg'
 import malika from './assets/malika.jpg'
 import totapuri from './assets/totapuri.jpg'
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://onrender.com'
+const API_URL =
+  import.meta.env.VITE_API_URL ||
+  'https://ai-based-mango-classification-system.onrender.com'
+const NO_MANGO_MESSAGE =
+  'No mango detected. Please upload a valid mango fruit image.'
 
 function App() {
   const [image, setImage] = useState(null)
   const [selectedFile, setSelectedFile] = useState(null)
   const [classification, setClassification] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
-  const [cameraOpen, setCameraOpen] = useState(false)
-  const [cameraError, setCameraError] = useState('')
   const [message, setMessage] = useState('')
-
-  const videoRef = useRef(null)
-  const streamRef = useRef(null)
 
   useEffect(() => {
     if (!image?.startsWith('blob:')) return
@@ -31,6 +30,7 @@ function App() {
   // Upload mango image
   const handleImageUpload = (event) => {
     const file = event.target.files[0]
+    setClassification(null)
 
     if (file) {
       if (!file.type.startsWith('image/')) {
@@ -42,90 +42,12 @@ function App() {
       setImage(URL.createObjectURL(file))
       setClassification(null)
       setMessage('')
-      setCameraError('')
     }
   }
-
-  // Open camera
-  const startCamera = async () => {
-    try {
-      setCameraError('')
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      })
-
-      streamRef.current = stream
-      setCameraOpen(true)
-    } catch {
-      setCameraError(
-        'Unable to access camera. Please allow camera permission.'
-      )
-    }
-  }
-
-  // Display live camera
-  useEffect(() => {
-    if (cameraOpen && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current
-    }
-  }, [cameraOpen])
-
-  // Stop camera
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop())
-      streamRef.current = null
-    }
-
-    setCameraOpen(false)
-  }
-
-  // Capture photo
-  const capturePhoto = () => {
-    const video = videoRef.current
-
-    if (!video || !video.videoWidth) return
-
-    const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-
-    const context = canvas.getContext('2d')
-    if (!context) {
-      setMessage('Unable to capture an image from the camera.')
-      return
-    }
-
-    context.drawImage(video, 0, 0)
-
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        setMessage('Unable to capture an image from the camera.')
-        return
-      }
-
-      setSelectedFile(new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' }))
-      setImage(URL.createObjectURL(blob))
-      setClassification(null)
-      setMessage('')
-      stopCamera()
-    }, 'image/jpeg')
-  }
-
-  // Stop camera when component closes
-  useEffect(() => {
-    return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop())
-      }
-    }
-  }, [])
 
   const handleClassification = async () => {
     if (!selectedFile) {
-      setMessage('Please upload or capture a mango image first.')
+      setMessage('Please upload a mango image first.')
       return
     }
 
@@ -148,7 +70,19 @@ function App() {
       }
 
       const result = await response.json()
-      if (!Array.isArray(result.predictions)) {
+      if (result.detected === false) {
+        if (!Array.isArray(result.predictions) || result.predictions.length !== 0) {
+          throw new Error('The backend returned an unexpected rejection response.')
+        }
+        setClassification(null)
+        setMessage(result.message || NO_MANGO_MESSAGE)
+        return
+      }
+      if (
+        result.detected !== true ||
+        !Array.isArray(result.predictions) ||
+        result.predictions.length === 0
+      ) {
         throw new Error('The backend returned an unexpected prediction response.')
       }
       setClassification(result)
@@ -255,7 +189,7 @@ function App() {
               </h1>
 
               <p className="text-gray-600 text-lg mt-6 leading-relaxed max-w-xl">
-                Upload a mango image or capture one using your camera.
+                Upload an image from your device to identify a mango variety.
                 Explore different mango varieties with AamScan.
               </p>
 
@@ -295,10 +229,10 @@ function App() {
             </h2>
 
             <p className="text-gray-500 mt-3">
-              Choose an image from your device or use your camera.
+              Choose an image from your device.
             </p>
 
-            {/* Upload and Camera */}
+            {/* Image Upload */}
             <div className="flex flex-wrap justify-center gap-4 mt-8">
 
               <label className="cursor-pointer bg-green-700 text-white px-8 py-3 rounded-xl hover:bg-green-800 transition font-semibold">
@@ -311,54 +245,7 @@ function App() {
                   className="hidden"
                 />
               </label>
-
-              {!cameraOpen && (
-                <button
-                  onClick={startCamera}
-                  className="bg-yellow-400 text-green-900 px-8 py-3 rounded-xl hover:bg-yellow-500 transition font-semibold"
-                >
-                  📷 Open Camera
-                </button>
-              )}
-
             </div>
-
-            {/* Camera Error */}
-            {cameraError && (
-              <p className="text-red-600 mt-5">{cameraError}</p>
-            )}
-
-            {/* Live Camera */}
-            {cameraOpen && (
-              <div className="mt-8">
-
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  className="mx-auto w-full max-w-md rounded-2xl shadow-sm"
-                />
-
-                <div className="flex justify-center gap-3 mt-5">
-
-                  <button
-                    onClick={capturePhoto}
-                    className="bg-green-700 text-white px-6 py-3 rounded-xl hover:bg-green-800"
-                  >
-                    Capture Photo
-                  </button>
-
-                  <button
-                    onClick={stopCamera}
-                    className="bg-gray-500 text-white px-6 py-3 rounded-xl hover:bg-gray-600"
-                  >
-                    Close Camera
-                  </button>
-
-                </div>
-
-              </div>
-            )}
 
             {/* Image Preview */}
             {image && (
@@ -387,7 +274,12 @@ function App() {
             </button>
 
             {message && (
-              <p role="alert" className="mt-5 text-red-600 font-medium">
+              <p
+                role="alert"
+                className={`mt-5 font-medium ${
+                  message === NO_MANGO_MESSAGE ? 'text-amber-700' : 'text-red-600'
+                }`}
+              >
                 {message}
               </p>
             )}
@@ -397,7 +289,7 @@ function App() {
                 <h3 className="text-xl font-bold text-green-900">Prediction Results</h3>
                 {!classification.detected || classification.predictions.length === 0 ? (
                   <p className="mt-3 text-gray-700">
-                    No mango detected. Try a clear, well-lit image with the mango in view.
+                    {classification.message || NO_MANGO_MESSAGE}
                   </p>
                 ) : (
                   <ol className="mt-4 space-y-3">

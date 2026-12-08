@@ -1,0 +1,112 @@
+name: Mango validation Linux verification
+
+on:
+  push:
+    branches:
+      - mango-validation-testing
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Backend tests and frontend checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out verification branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-test.txt
+
+      - name: Install runtime and backend test dependencies
+        run: python -m pip install -r requirements.txt -r requirements-test.txt
+
+      - name: Run backend tests
+        run: python -m pytest Backend/tests -q
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: Aam-Scan-Frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: Aam-Scan-Frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: Aam-Scan-Frontend
+        run: npm run lint
+
+      - name: Build frontend
+        working-directory: Aam-Scan-Frontend
+        run: npm run build
+
+  linux-memory:
+    name: Uvicorn Docker memory stress
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out verification branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python load generator
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install runtime and HTTP test dependencies on runner
+        run: python -m pip install -r requirements.txt "httpx>=0.25,<1"
+
+      - name: Build runtime-only verification image
+        run: docker build --file Backend/Dockerfile.linux-verification --tag mango-validation-linux-verification .
+
+      - name: Test models and three concurrent maximum-size uploads
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/mango-presence-linux-stress.json"
+          container=mango-validation-linux-verification
+          cleanup() {
+            docker rm --force "$container" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker run --detach \
+            --name "$container" \
+            --memory=512m \
+            --memory-swap=512m \
+            --publish 127.0.0.1:8000:8000 \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/workspace,readonly" \
+            --workdir /workspace \
+            mango-validation-linux-verification \
+            python -m uvicorn Backend.app:app \
+              --host 0.0.0.0 \
+              --port 8000 \
+              --workers 1
+
+          set +e
+          python Backend/benchmark_mango_presence_http.py \
+              --requests 3 \
+              --base-url http://127.0.0.1:8000 \
+              --container-name "$container" \
+              --output "$report"
+          result=$?
+          set -e
+          if [ -f "$report" ]; then
+            cat "$report"
+          fi
+          if [ "$result" -ne 0 ]; then
+            docker logs "$container" || true
+            docker inspect --format 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}}' "$container" || true
+          fi
+          exit "$result"
