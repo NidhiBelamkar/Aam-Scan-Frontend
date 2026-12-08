@@ -152,7 +152,10 @@ function App() {
       <nav className="bg-white/95 border-b border-green-100 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
 
-          <a href="#home" className="text-2xl font-extrabold text-green-800">
+          <a
+            href="#home"
+            className="text-base leading-tight font-extrabold text-green-800 sm:text-lg md:text-xl lg:text-2xl"
+          >
             🥭 AI Based Mango Classification System
           </a>
 
@@ -189,8 +192,9 @@ function App() {
               </h1>
 
               <p className="text-gray-600 text-lg mt-6 leading-relaxed max-w-xl">
-                Upload an image from your device to identify a mango variety.
-                Explore different mango varieties with AamScan.
+                The AI Based Mango Classification System identifies mango
+                varieties from images and helps you explore their unique
+                characteristics.
               </p>
 
               <a
@@ -220,8 +224,8 @@ function App() {
 
           <div className="bg-white rounded-3xl border border-green-100 shadow-sm p-7 md:p-10 text-center">
 
-            <span className="text-green-700 font-semibold text-sm">
-              TRY AAMSCAN
+            <span className="text-green-700 font-semibold text-xs sm:text-sm">
+              AI Based Mango Classification System
             </span>
 
             <h2 className="text-3xl font-bold text-green-900 mt-2">
@@ -406,15 +410,14 @@ function App() {
                   ABOUT OUR PROJECT
                 </span>
 
-                <h2 className="text-3xl md:text-4xl font-bold text-green-900 mt-3">
-                  About AamScan
+                <h2 className="text-2xl md:text-4xl font-bold text-green-900 mt-3">
+                  About the AI Based Mango Classification System
                 </h2>
 
                 <p className="text-gray-700 leading-relaxed mt-5">
-                  AamScan is an AI-based mango classification project
-                  designed to identify mango varieties using digital images.
-                  It aims to make mango identification simple and accessible
-                  through image classification technology.
+                  The AI Based Mango Classification System identifies mango
+                  varieties using digital images, making mango identification
+                  simple and accessible through image classification technology.
                 </p>
 
               </div>
@@ -440,7 +443,7 @@ function App() {
 
         <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-3">
 
-          <p className="text-green-800 font-bold text-lg">
+          <p className="text-green-800 font-bold text-base leading-tight sm:text-lg">
             🥭 AI Based Mango Classification System
           </p>
 
