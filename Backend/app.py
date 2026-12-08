@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import logging
@@ -11,6 +12,8 @@ import onnxruntime as ort
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from Backend.mango_presence_model import preprocess_presence_image
 
@@ -29,9 +32,10 @@ IMAGE_SIZE = 224
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_IMAGE_ASPECT_RATIO = 32
-MAX_IMAGE_WORKING_SIDE = 1024
+MAX_IMAGE_WORKING_SIDE = 512
 PREDICTION_LOCK_WAIT_SECONDS = 15
 PREDICTION_LOCK = Lock()
+PREDICTION_REQUEST_LOCK = asyncio.Lock()
 
 
 def _session_options() -> ort.SessionOptions:
@@ -201,6 +205,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def serialize_prediction_uploads(
+    request: Request,
+    call_next: RequestResponseEndpoint,
+) -> Response:
+    if request.method == "POST" and request.url.path == "/predict":
+        async with PREDICTION_REQUEST_LOCK:
+            return await call_next(request)
+    return await call_next(request)
 
 
 def _preprocess_image(image: Image.Image) -> np.ndarray:
